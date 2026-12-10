@@ -1,0 +1,154 @@
+{
+  "name": "prefreeze-vscode",
+  "displayName": "Prefreeze — EVM Audit Readiness (P01-P07)",
+  "description": "Score your Foundry or Hardhat repository against P01-P07 audit readiness checks directly inside VS Code.",
+  "version": "1.0.0",
+  "publisher": "ekenesecurity",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0e0e0f",
+    "theme": "dark"
+  },
+  "homepage": "https://ekenesecurity.xyz",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ekenesecurity/evm-audit-readiness-kit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ekenesecurity/evm-audit-readiness-kit/issues"
+  },
+  "keywords": [
+    "ethereum",
+    "evm",
+    "solidity",
+    "foundry",
+    "hardhat",
+    "security",
+    "audit",
+    "slither",
+    "prefreeze"
+  ],
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Linters",
+    "Testing",
+    "Other"
+  ],
+  "activationEvents": [
+    "workspaceContains:foundry.toml",
+    "workspaceContains:hardhat.config.*",
+    "onView:prefreezeView"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Prefreeze",
+      "properties": {
+        "prefreeze.cliCommand": {
+          "type": "string",
+          "default": "auto",
+          "description": "CLI command used when running full or single-pillar checks in the Integrated Terminal. 'auto' uses global `prefreeze` when found on PATH and falls back to `npx prefreeze`."
+        },
+        "prefreeze.minCoverage": {
+          "type": "number",
+          "default": 85,
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Minimum in-scope line coverage percentage for P03a."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "prefreeze",
+          "title": "Prefreeze",
+          "icon": "$(shield)"
+        }
+      ]
+    },
+    "views": {
+      "prefreeze": [
+        {
+          "id": "prefreezeView",
+          "name": "Audit Readiness (P01-P07)"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "prefreeze.runAll",
+        "title": "Prefreeze: Run Full Check (Terminal)",
+        "icon": "$(play)"
+      },
+      {
+        "command": "prefreeze.runFastChecks",
+        "title": "Prefreeze: Refresh Fast Structure Checks",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "prefreeze.runPillar",
+        "title": "Run This Pillar in Terminal",
+        "icon": "$(debug-start)"
+      },
+      {
+        "command": "prefreeze.openReport",
+        "title": "Prefreeze: Open prefreeze-output.md",
+        "icon": "$(markdown)"
+      },
+      {
+        "command": "prefreeze.initTemplates",
+        "title": "Prefreeze: Scaffold Missing Docs (init)",
+        "icon": "$(new-file)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "prefreeze.runFastChecks",
+          "when": "view == prefreezeView",
+          "group": "navigation"
+        },
+        {
+          "command": "prefreeze.runAll",
+          "when": "view == prefreezeView",
+          "group": "navigation"
+        },
+        {
+          "command": "prefreeze.openReport",
+          "when": "view == prefreezeView",
+          "group": "navigation"
+        },
+        {
+          "command": "prefreeze.initTemplates",
+          "when": "view == prefreezeView",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "prefreeze.runPillar",
+          "when": "view == prefreezeView && viewItem == pillar",
+          "group": "inline"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node22 --external:vscode --outfile=dist/extension.js",
+    "package": "npm run typecheck && npm run build && vsce package --no-dependencies",
+    "install:local": "npm run package && code --install-extension prefreeze-vscode-1.0.0.vsix --force"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.93.0",
+    "@vscode/vsce": "^3.2.2",
+    "esbuild": "^0.24.2",
+    "typescript": "^5.7.2"
+  }
+}

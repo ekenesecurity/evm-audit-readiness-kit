@@ -1,0 +1,26 @@
+# Copy this workflow into your protocol repo at .github/workflows/audit-readiness.yml
+name: Audit Readiness Check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - uses: ekenesecurity/prefreeze@v1
+        with:
+          min-coverage: "85"
+          no-fail: "true"
+          post-pr-comment: "true"

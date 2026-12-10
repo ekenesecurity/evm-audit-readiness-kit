@@ -1,0 +1,75 @@
+{
+  "name": "prefreeze",
+  "version": "1.0.0",
+  "description": "Local-first, zero-dependency EVM smart contract audit readiness checker (P01-P07) and scaffolding kit.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "prefreeze": "./dist/cli/index.js"
+  },
+  "main": "./dist/core/engine.js",
+  "types": "./dist/core/engine.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/core/engine.d.ts",
+      "import": "./dist/core/engine.js"
+    },
+    "./types": {
+      "types": "./dist/core/types.d.ts",
+      "import": "./dist/core/types.js"
+    },
+    "./templates": {
+      "types": "./dist/templates/index.d.ts",
+      "import": "./dist/templates/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "action.yml",
+    "README.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"import('node:fs').then(fs=>{try{fs.chmodSync('dist/cli/index.js',0o755);}catch{}})\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
+    "pack:check": "npm run build && npm pack --dry-run",
+    "clean": "node -e \"import('node:fs').then(fs=>{fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('dist-test',{recursive:true,force:true});})\"",
+    "prepublishOnly": "npm run clean && npm run typecheck && npm test"
+  },
+  "keywords": [
+    "ethereum",
+    "evm",
+    "solidity",
+    "foundry",
+    "hardhat",
+    "smart-contract-security",
+    "audit-readiness",
+    "pre-audit",
+    "slither",
+    "lintspec",
+    "gambit"
+  ],
+  "author": "Ekene Uduike <https://ekenesecurity.xyz>",
+  "license": "MIT",
+  "homepage": "https://github.com/ekenesecurity/evm-audit-readiness-kit#readme",
+  "bugs": {
+    "url": "https://github.com/ekenesecurity/evm-audit-readiness-kit/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ekenesecurity/evm-audit-readiness-kit.git"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}

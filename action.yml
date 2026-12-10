@@ -1,0 +1,162 @@
+name: "Prefreeze"
+description: "Score EVM smart contract repositories against P01-P07 audit readiness checks and optionally post a sticky PR comment."
+author: "Ekene Uduike (ekenesecurity.xyz)"
+branding:
+  icon: "shield"
+  color: "orange"
+
+inputs:
+  working-directory:
+    description: "Path to the EVM protocol repository to evaluate"
+    required: false
+    default: "."
+  min-coverage:
+    description: "Minimum in-scope line coverage percentage (default: 85)"
+    required: false
+    default: "85"
+  min-score:
+    description: "Minimum readiness score required to exit 0 (0 disables threshold)"
+    required: false
+    default: "0"
+  fast:
+    description: "Run Phase 1 fast structure-only checks (true/false)"
+    required: false
+    default: "false"
+  no-fail:
+    description: "Advisory mode: always exit 0 even when checks fail"
+    required: false
+    default: "false"
+  post-pr-comment:
+    description: "Upsert a sticky audit readiness summary comment on pull requests"
+    required: false
+    default: "true"
+  github-token:
+    description: "GitHub token used to upsert PR comments"
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  score:
+    description: "Numeric audit readiness score (0-100)"
+    value: ${{ steps.run-kit.outputs.score }}
+  status:
+    description: "Overall status (PASS, WARN, FAIL, SKIP)"
+    value: ${{ steps.run-kit.outputs.status }}
+  report-markdown:
+    description: "Rendered Markdown readiness report"
+    value: ${{ steps.run-kit.outputs.report_markdown }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js 22+
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: Build local action CLI (when run from source)
+      shell: bash
+      run: |
+        if [ ! -f "${{ github.action_path }}/dist/cli/index.js" ]; then
+          npm --prefix "${{ github.action_path }}" ci
+          npm --prefix "${{ github.action_path }}" run build
+        fi
+
+    - name: Run Prefreeze
+      id: run-kit
+      shell: bash
+      env:
+        TARGET_DIR: ${{ inputs.working-directory }}
+        MIN_COVERAGE: ${{ inputs.min-coverage }}
+        MIN_SCORE: ${{ inputs.min-score }}
+        FAST_MODE: ${{ inputs.fast }}
+        NO_FAIL: ${{ inputs.no-fail }}
+      run: |
+        set +e
+        TMP_DIR="$(mktemp -d)"
+        JSON_OUT="$TMP_DIR/report.json"
+        MD_OUT="$TMP_DIR/report.md"
+
+        EXTRA_ARGS=(--ci --no-install --no-cache --no-report --min-coverage "$MIN_COVERAGE" --out-json "$JSON_OUT" --out-md "$MD_OUT")
+        if [ "$MIN_SCORE" != "0" ]; then
+          EXTRA_ARGS+=(--min-score "$MIN_SCORE")
+        fi
+        if [ "$FAST_MODE" = "true" ]; then
+          EXTRA_ARGS+=(--fast)
+        fi
+
+        # Single invocation writes both JSON and Markdown reports
+        node "${{ github.action_path }}/dist/cli/index.js" check "$TARGET_DIR" "${EXTRA_ARGS[@]}"
+        EXIT_CODE=$?
+
+        SCORE="$(node -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); console.log(r.score ?? 0);' "$JSON_OUT")"
+        STATUS="$(node -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); console.log(r.status ?? "FAIL");' "$JSON_OUT")"
+
+        echo "score=$SCORE" >> "$GITHUB_OUTPUT"
+        echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+        {
+          echo "report_markdown<<EOF_PREFREEZE_MD"
+          cat "$MD_OUT"
+          echo "EOF_PREFREEZE_MD"
+        } >> "$GITHUB_OUTPUT"
+
+        cat "$MD_OUT" >> "$GITHUB_STEP_SUMMARY"
+
+        echo "md_file=$MD_OUT" >> "$GITHUB_OUTPUT"
+        echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Upsert Sticky Pull Request Comment
+      if: ${{ github.event_name == 'pull_request' && inputs.post-pr-comment == 'true' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        MD_FILE: ${{ steps.run-kit.outputs.md_file }}
+        REPO: ${{ github.repository }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        node --input-type=module - <<'NODE'
+        import fs from "node:fs";
+
+        const token = process.env.GITHUB_TOKEN;
+        const repo = process.env.REPO;
+        const pr = process.env.PR_NUMBER;
+        const mdFile = process.env.MD_FILE;
+        if (!token || !repo || !pr || !mdFile || !fs.existsSync(mdFile)) {
+          process.exit(0);
+        }
+
+        const body = fs.readFileSync(mdFile, "utf8");
+        const marker = "<!-- prefreeze -->";
+        const headers = {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/vnd.github+json",
+          "Content-Type": "application/json",
+          "X-GitHub-Api-Version": "2022-11-28",
+        };
+
+        const listRes = await fetch(`https://api.github.com/repos/${repo}/issues/${pr}/comments?per_page=100`, { headers });
+        const comments = listRes.ok ? await listRes.json() : [];
+        const existing = Array.isArray(comments)
+          ? comments.find((c) => typeof c.body === "string" && c.body.includes(marker))
+          : null;
+
+        if (existing) {
+          await fetch(`https://api.github.com/repos/${repo}/issues/comments/${existing.id}`, {
+            method: "PATCH",
+            headers,
+            body: JSON.stringify({ body }),
+          });
+        } else {
+          await fetch(`https://api.github.com/repos/${repo}/issues/${pr}/comments`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ body }),
+          });
+        }
+        NODE
+
+    - name: Enforce Exit Code
+      if: ${{ inputs.no-fail != 'true' && steps.run-kit.outputs.exit_code != '0' }}
+      shell: bash
+      run: exit ${{ steps.run-kit.outputs.exit_code }}
